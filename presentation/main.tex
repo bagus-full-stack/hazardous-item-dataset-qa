@@ -366,25 +366,24 @@ Warnings: 0
       \item Rules need numbers (30\,\%, 12\,px), or two annotators will disagree.
       \item An auto-label saves time but invents boxes: extinguishers, hidden rear rows, merged boxes.
       \item Look-alikes are the real risk, not the easy cases.
-      \item Inspect the data before labeling: 3 of the first 25 images were dropped, replaced or moved.
-      \item Make scripts idempotent: removing one entry once renumbered every file, so numbers are now explicit.
+      \item Inspect the data first: 3 of 25 images were dropped, replaced or moved.
+      \item Make scripts idempotent: a removed entry once renumbered every file, so numbers are now explicit.
     \end{itemize}
     \column{0.49\textwidth}
     \textbf{Limits (honest)}
     \begin{itemize}\small
-      \item 18 positive images: a process test, not a training set
+      \item 18 positives: a process test, not a training set
       \item boxes corrected by eye, no pixel-level check, no second annotator
       \item no model trained, so no mAP: I cannot yet say how the labels perform
     \end{itemize}
     \textbf{Next steps}
     \begin{itemize}\small
-      \item second annotator and an IoU agreement score
+      \item second annotator, IoU agreement
       \item separate extinguisher class
-      \item bunker-like images; train a YOLO baseline
-      \item new checks: class balance, small-object rate, aspect ratios
+      \item bunker images; YOLO baseline
+      \item new checks: class balance, small objects
     \end{itemize}
   \end{columns}
-  \medskip
   \centering\textbf{Questions?}
   \note{[2:00] End with the limits: a reviewer trusts a candidate who states them. Then open the
   questions. Likely questions: why 30 percent and 12 pixels, why not label the distant racks,
