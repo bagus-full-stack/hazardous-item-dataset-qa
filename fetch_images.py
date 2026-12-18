@@ -7,9 +7,10 @@ would download and downloads nothing. Add --download to fetch the files.
 urls.txt, one image per line:
     [NNN] https://commons.wikimedia.org/wiki/File:Example.jpg  [train|val]  [neg]
     014 File:Name with spaces.jpg val neg   # options go last; lines may end with a '# comment'
-NNN is the file number (014_name.jpg). It is stable: removing or reordering lines never
-renames files. Without NNN, the number is the previous one + 1. `neg` marks a negative
-image (empty label file is created). Without train/val, every 5th image goes to val.
+NNN is the file number (014_name.jpg). It is stable: removing, inserting or reordering lines
+never renames files. A line without NNN gets the highest number in the file + 1 (the next
+free one, in line order), so a new image can go anywhere. A number used twice is an error.
+`neg` marks a negative image (empty label file is created). Without train/val, every 5th image goes to val.
 """
 
 from __future__ import annotations
@@ -53,16 +54,24 @@ class Entry:
 
 def parse_entries(text: str) -> list[Entry]:
     entries: list[Entry] = []
-    last = 0
+    used: dict[int, int] = {}  # number -> line, for explicit numbers
+    for n, raw in enumerate(text.splitlines(), start=1):
+        m = re.match(r"\s*(\d+)\s+\S", re.split(r"\s+#", raw, maxsplit=1)[0])
+        if m:
+            if int(m[1]) in used:
+                raise ValueError(f"urls.txt line {n}: number {int(m[1]):03d} already used on line {used[int(m[1])]}")
+            used[int(m[1])] = n
+    free = max(used, default=0)
     for n, raw in enumerate(text.splitlines(), start=1):
         line = re.split(r"\s+#", raw.strip(), maxsplit=1)[0].strip()
         if not line or line.startswith("#"):
             continue
         tokens = line.split()
-        num = int(tokens.pop(0)) if tokens[0].isdigit() and len(tokens) > 1 else last + 1
-        if num <= last:
-            raise ValueError(f"urls.txt line {n}: number {num:03d} is not greater than the previous one")
-        last = num
+        if tokens[0].isdigit() and len(tokens) > 1:
+            num = int(tokens.pop(0))
+        else:
+            free += 1
+            num = free
         opts: set[str] = set()
         while len(tokens) > 1 and tokens[-1].lower() in {"train", "val", "neg"}:  # titles may contain spaces
             opts.add(tokens.pop().lower())

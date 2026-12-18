@@ -1,4 +1,6 @@
-# One Commons file per line: "File:Name.jpg" then optional train|val and neg.
+# One Commons file per line: [NNN] "File:Name.jpg" then optional train|val and neg.
+# NNN = fixed file number (014_name.jpg). To add an image, write it anywhere WITHOUT a number:
+# it gets the next free one (max + 1) and no existing file is renamed. Duplicate numbers are an error.
 # Picked from Commons categories by title/description only: NOT yet looked at.
 # Check each image (page link in the dry run) before --download, then annotate.
 

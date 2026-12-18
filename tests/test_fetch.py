@@ -138,10 +138,15 @@ def test_parse_entries_title_with_spaces_and_options_last():
 
 
 def test_parse_entries_explicit_numbers_are_stable():
-    e = fi.parse_entries("003 File:A.jpg\nFile:B.jpg\n010 File:C.jpg val\n")
-    assert [x.num for x in e] == [3, 4, 10]
-    with pytest.raises(ValueError):
+    e = fi.parse_entries("003 File:A.jpg\n010 File:C.jpg val\n")
+    assert [x.num for x in e] == [3, 10]
+    with pytest.raises(ValueError, match="already used"):
         fi.parse_entries("005 File:A.jpg\n005 File:B.jpg")
+
+
+def test_unnumbered_line_gets_next_free_number_wherever_it_is():
+    e = fi.parse_entries("003 File:A.jpg\nFile:New.jpg\n004 File:B.jpg\nFile:New2.jpg\n")
+    assert [x.num for x in e] == [3, 5, 4, 6]  # inserting a line never renames 003 or 004
 
 
 def test_author_drops_boxes_after_the_name():
