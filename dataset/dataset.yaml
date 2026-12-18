@@ -1,0 +1,6 @@
+# YOLO dataset definition. Paths are relative to this file.
+path: .
+train: images/train
+val: images/val
+names:
+  0: gas_cylinder

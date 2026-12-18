@@ -1,0 +1,37 @@
+# One Commons file per line: "File:Name.jpg" then optional train|val and neg.
+# Picked from Commons categories by title/description only: NOT yet looked at.
+# Check each image (page link in the dry run) before --download, then annotate.
+
+# ---- Positives: industrial / storage ----
+001 File:2008-07-24 Bundle of compressed gas bottles.jpg train
+002 File:Bouteille air démarrage.JPG train  # doubt: single air receiver, decide in guideline
+003 File:A nitrogen gas cylinder with pressure-relief devices.jpg train
+004 File:Atemschutzflaschen 0650.JPG val
+005 File:Bottles of argon gas in CERN.jpg train
+006 File:BS Gasflaschen Automat.JPG train neg  # hard negative: cylinders only as pictures printed on the machine
+007 File:Blue Grass Chemical Agent-Destruction Pilot Plant Breathing Air Trailer (51247055916).jpg val
+
+# ---- Positives: cluttered / disposal / outdoors (occlusion, distance) ----
+008 File:December 2, 2012 - EPA On-Scene Coordinator Michael Ferriola points out 'mystery tanks' at the Fresh Kills, Staten Island Collection Area (8251135404).jpg train
+010 File:Gasflasche-brennend (51105572703).jpg train
+011 File:FEMA - 22585 - Photograph by Robert Kaufmann taken on 02-27-2006 in Louisiana.jpg train
+
+# ---- Edge case: look-alikes (extinguishers next to propane tanks) ----
+012 File:December 2, 2012 - Fire extinguishers, propane tanks organized for disposal. (8251135742).jpg val  # label only the cylinders, never the extinguishers
+
+# ---- Positives: transport, retail, domestic (sizes, angles, many vs few) ----
+013 File:A Man transporting gas bottles.jpg train
+014 File:DSCF0726 Stacked oxygen cylinders stand along a covered parking ramp leading to parked cars and a bright exit in the distance.jpg val  # row of cylinders in perspective: occlusion, cut by the border, distance
+015 File:Bombonas.jpg train
+016 File:Cilindros de gas licuado de Abastible.jpg train
+017 File:Cooking gas cylinder.jpg train
+018 File:Bicycle and Gas.jpg train
+019 File:Carrefour Gas bottles.jpg val  # distant racks: tests the 'distant object' rule
+
+# ---- Negatives: scrap metal, debris, skips (no cylinder) ----
+020 File:Bremen Hafen E Schrottumschlag.JPG train neg
+021 File:2017 scrap metal.jpg val neg
+022 File:2016 - Schrott (28249934295).jpg train neg
+023 File:A rusty skip at Hatfield Broad Oak Essex England.JPG train  # positive: small red gas cylinder half hidden behind a white box, top right (occlusion case)
+024 File:Fire extinguisher 3.jpg val neg  # hard negative: lone extinguisher, no cylinder
+025 File:Metal Parts 1.JPG train neg  # hard negative: shelves of wheels, pipes, round metal parts
