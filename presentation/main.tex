@@ -1,0 +1,405 @@
+% Hazardous Item Dataset Curation and Quality Pipeline: 20-minute talk (12 slides + 1 backup).
+% Build: cd presentation && tectonic main.tex   (or: pdflatex main.tex, twice)
+% Figures and credits.tex come from: python presentation/make_figures.py (run from the repo root).
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+
+\definecolor{navy}{HTML}{14213D}
+\definecolor{accent}{HTML}{1B9E5A}
+\definecolor{warn}{HTML}{D1495B}
+\definecolor{soft}{HTML}{EEF2F7}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{structure}{fg=navy}
+\setbeamercolor{title}{fg=navy}
+\setbeamercolor{frametitle}{fg=navy}
+\setbeamercolor{item}{fg=accent}
+\setbeamercolor{block title}{bg=navy,fg=white}
+\setbeamercolor{block body}{bg=soft,fg=black}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \hfill\insertframenumber\,/\,\inserttotalframenumber\hspace{1em}\vspace{0.6em}}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{itemize items}[circle]
+\renewcommand{\familydefault}{\sfdefault}
+
+\lstset{basicstyle=\ttfamily\scriptsize,frame=single,backgroundcolor=\color{soft},
+  rulecolor=\color{navy!30},columns=fullflexible,keepspaces=true,showstringspaces=false}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\credit}[1]{{\tiny\color{gray}#1}}
+
+\title{Hazardous Item Dataset Curation\\and Quality Pipeline}
+\subtitle{A small, clean YOLO dataset for pressurized gas cylinders}
+\author{Assami BAGA}
+\institute{Case study: Junior ML Data Engineer (Computer Vision)}
+\date{Engineering session, 20 min + Q\&A}
+
+\begin{document}
+
+% 1 ------------------------------------------------------------------------------------------
+\begin{frame}[plain]
+  \titlepage
+  \note{[0:30] Introduce yourself. One sentence on the result: 24 public images, 115 reviewed boxes,
+  a guideline, and a validator that reports 0 errors. Then the plan of the talk.}
+\end{frame}
+
+% 2 ------------------------------------------------------------------------------------------
+\begin{frame}{The task: a prototype for spotting gas cylinders}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \textbf{Why it matters.} A cylinder that reaches the incinerator is a safety incident.
+    The model is only as good as its labels, so data quality comes first.
+
+    \medskip
+    \textbf{Four deliverables}
+    \begin{enumerate}
+      \item Dataset: 20 to 30 public images, YOLO layout
+      \item Labeling guideline (1 page) and annotations
+      \item \code{validate\_dataset.py} with a summary report
+      \item This presentation
+    \end{enumerate}
+    \column{0.44\textwidth}
+    \begin{block}{Constraints I worked with}
+      \begin{itemize}
+        \item Public or open-licence images only
+        \item Variety: sizes, orientations, occlusion, clutter
+        \item At least 3 to 5 negative images
+        \item About 4 hours of work in total
+        \item Quality over volume: a clean set of about 25 images
+      \end{itemize}
+    \end{block}
+  \end{columns}
+  \note{[1:30] Frame the problem. Stress the last constraint: I chose to keep the set small and to
+  review every box, instead of labeling many images quickly.}
+\end{frame}
+
+% 3 ------------------------------------------------------------------------------------------
+\begin{frame}{The pipeline in one picture}
+  \centering
+  \begin{tikzpicture}[
+      node distance=7mm and 6mm,
+      box/.style={rectangle,rounded corners=3pt,draw=navy,fill=soft,align=center,minimum height=11mm,minimum width=26mm,font=\footnotesize},
+      hum/.style={box,fill=accent!15,draw=accent},
+      arr/.style={-{Stealth[length=2.5mm]},thick,navy}]
+    \node[box] (src) {Wikimedia\\Commons\\\code{urls.txt}};
+    \node[box,right=of src] (fetch) {\code{fetch\_images.py}\\licence filter\\\code{sources.csv}};
+    \node[box,right=of fetch] (auto) {Roboflow\\auto-label\\(first pass)};
+    \node[hum,right=of auto] (rev) {Manual review\\against the\\guideline};
+    \node[box,below=12mm of rev] (ds) {\code{dataset/}\\YOLO images\\and labels};
+    \node[box,left=of ds] (val) {\code{validate\_dataset.py}\\errors and warnings};
+    \node[box,left=of val] (ci) {Tests, ruff,\\CI, Docker};
+    \draw[arr] (src) -- (fetch);
+    \draw[arr] (fetch) -- (auto);
+    \draw[arr] (auto) -- (rev);
+    \draw[arr] (rev) -- (ds);
+    \draw[arr] (ds) -- (val);
+    \draw[arr] (val) -- (ci);
+  \end{tikzpicture}
+
+  \medskip
+  {\footnotesize Green = human judgement. Everything else is scripted and repeatable.}
+  \note{[1:30] Walk left to right. The human step is the review: the auto-label only proposes boxes.
+  The validator closes the loop: it runs on the final files, not on my intentions.}
+\end{frame}
+
+% 4 ------------------------------------------------------------------------------------------
+\begin{frame}{Data sourcing strategy}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{itemize}
+      \item \textbf{One source:} Wikimedia Commons. The licence and the author are machine-readable.
+      \item \textbf{Hand-picked list} (\code{urls.txt}), in groups: industrial storage; disposal and
+        clutter; look-alikes (extinguishers); transport and retail; negatives.
+      \item \textbf{Licence filter in code:} CC0, public domain, CC BY and CC BY-SA pass. NC, ND and
+        unknown licences are rejected.
+      \item \textbf{Traceability:} \code{docs/sources.csv} keeps title, author, licence and real image
+        size for each file. Originals are downscaled to 1280\,px.
+    \end{itemize}
+    \column{0.42\textwidth}
+    \begin{block}{Choices I changed after looking at the images}
+      \begin{itemize}
+        \item Picked by title first, then \textbf{checked every image} before labeling.
+        \item \code{009} removed: oversized rusty tank without valve.
+        \item \code{014} replaced: a truck with dozens of tiny cylinders cannot be labeled reliably.
+        \item \code{023} moved from negatives to positives: a cylinder hides behind a skip.
+      \end{itemize}
+    \end{block}
+  \end{columns}
+  \note{[2:00] Why Commons: licence metadata. Mention that picking by title is not enough: three
+  images changed role after I opened them. This is the data lesson of the project.}
+\end{frame}
+
+% 5 ------------------------------------------------------------------------------------------
+\begin{frame}{The dataset at a glance}
+  \begin{columns}[c]
+    \column{0.36\textwidth}
+    \small
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      Split & Img & Pos & Neg & Boxes \\
+      \midrule
+      train & 17 & 13 & 4 & 63 \\
+      val   &  7 &  5 & 2 & 52 \\
+      \midrule
+      total & 24 & 18 & 6 & 115 \\
+      \bottomrule
+    \end{tabular}
+
+    \medskip
+    One class: \code{gas\_cylinder}.
+
+    \smallskip
+    Variety: single cylinders, racks, cages, a truck, a bicycle, lying piles, a burning cylinder.
+
+    \smallskip
+    Layout: \code{images|labels/\{train,val\}} and \code{dataset.yaml}.
+    \column{0.62\textwidth}
+    \includegraphics[width=\linewidth]{figures/mosaic.jpg}\\
+    \credit{Examples with final boxes: 001, 004, 015, 016, 018, 014. Photos: Wikimedia Commons (credits in backup).}
+  \end{columns}
+  \note{[1:30] Read the table. The val split has positives and negatives, so it can test false alarms.
+  The set is small on purpose; it is a prototype to test the process, not to train a final model.}
+\end{frame}
+
+% 6 ------------------------------------------------------------------------------------------
+\begin{frame}{Labeling guideline: what counts as a cylinder}
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    \begin{block}{Label it}
+      A rigid, cylindrical or bottle-shaped container for compressed or liquefied gas, with at least
+      one visible cue: valve, valve guard, regulator, neck or domed shoulder.
+      \begin{itemize}
+        \item industrial, welding and breathing-air cylinders
+        \item LPG and propane bottles, any colour or size
+        \item lying, rusty, caged or racked, even burning
+      \end{itemize}
+    \end{block}
+    \column{0.49\textwidth}
+    \begin{alertblock}{Never box it}
+      \begin{itemize}
+        \item \textbf{fire extinguishers}, even next to cylinders (separate hazard, other class later)
+        \item drums, barrels, IBC totes, pipes, tanks without valve or neck
+        \item pictures, drawings and signs of cylinders
+        \item camping cartridges (out of scope, to decide with the team)
+      \end{itemize}
+    \end{alertblock}
+  \end{columns}
+  \medskip
+  \textbf{Box rules:} tight around the visible body including valve and cap; one box per cylinder;
+  exclude hoses, cage bars and people; axis-aligned box for lying or tilted cylinders.
+  \note{[2:00] The extinguisher rule is the key one: it looks like a cylinder and sits next to them.
+  Labeling it as a cylinder would teach the model the wrong thing. The guideline is one page in
+  docs/labeling\_guideline.md.}
+\end{frame}
+
+% 7 ------------------------------------------------------------------------------------------
+\begin{frame}{Edge cases: numeric rules instead of ``use judgement''}
+  \begin{columns}[T]
+    \column{0.56\textwidth}
+    \footnotesize
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+      \toprule
+      Case & Rule \\
+      \midrule
+      Partly hidden & box the visible part if $\ge$ 30\,\% is visible and clearly a cylinder \\
+      Cut by border & same 30\,\% rule \\
+      Behind mesh or cage & label it; box the cylinder, not the cage \\
+      Second row, only the cap visible & skip \\
+      Distant & label if the shortest side is $\ge$ 12\,px on the 1280\,px image \\
+      Dense pile & not used: cannot be labeled reliably \\
+      Valve-less rusty tank & exclude; if unsure, drop the image \\
+      Unsure & do not box; note it for review \\
+      \bottomrule
+    \end{tabular}
+    \column{0.42\textwidth}
+    \includegraphics[width=\linewidth]{figures/occlusion.jpg}\\
+    \credit{019: racks, the far left racks are not labeled. 014: row in perspective, hidden rear cylinders skipped.}
+  \end{columns}
+  \note{[2:00] Skipped objects become background for YOLO. That is why I want thresholds: a skipped
+  but visible cylinder is a false negative in the training signal. 30 percent and 12 pixels are my
+  starting points; they should be tuned with the team.}
+\end{frame}
+
+% 8 ------------------------------------------------------------------------------------------
+\begin{frame}{Annotation workflow: automatic proposal, human review}
+  \begin{columns}[T]
+    \column{0.46\textwidth}
+    \footnotesize
+    \setlength{\itemsep}{1pt}
+    \begin{itemize}
+      \item Zero-shot detector (OWLv2): poor boxes, often cylinder tops only. Dropped.
+      \item \textbf{Roboflow auto-label} (prompt ``gas cylinder''): 155 boxes on the 17 positives.
+      \item \textbf{Every image reviewed} against the guideline: 109 boxes left on those images.
+    \end{itemize}
+    \textbf{Typical corrections}
+    \begin{itemize}
+      \item \code{012}: extinguishers removed ($\approx$28 $\rightarrow$ 10)
+      \item \code{001}: hidden rear cylinders removed (14 $\rightarrow$ 7)
+      \item \code{019}: far racks removed, 2 cylinders added
+      \item \code{003}: regulator excluded from the box
+      \item \code{004}: retraced by hand on a pixel grid
+    \end{itemize}
+    \column{0.52\textwidth}
+    \includegraphics[width=\linewidth]{figures/review_001.jpg}\\
+    \credit{Image 001. Left: auto-label, 14 boxes (many on hidden cylinders). Right: reviewed, 7 boxes.}
+  \end{columns}
+  \note{[2:30] Be explicit about the tooling: the auto-label is a first pass made with an AI tool, the
+  judgement is mine. Show the figure: the left boxes on hidden cylinders break the 30 percent rule.
+  Say clearly that I corrected boxes by eye on zoomed images, not at pixel level.}
+\end{frame}
+
+% 9 ------------------------------------------------------------------------------------------
+\begin{frame}{Negative images, including hard negatives}
+  \includegraphics[width=\linewidth]{figures/negatives.jpg}\\
+  \credit{006, 024, 020. Photos: Wikimedia Commons (credits in backup).}
+
+  \medskip
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{itemize}\small
+      \item \textbf{6 negatives}, each with an empty \code{.txt} file (the validator requires it)
+      \item \code{006}: cylinders only \emph{printed} on a vending machine
+      \item \code{024}: a lone fire extinguisher
+    \end{itemize}
+    \column{0.5\textwidth}
+    \begin{itemize}\small
+      \item \code{020 021 022 025}: scrap, drums, round metal parts
+      \item Each one checked at full size for a hidden cylinder
+      \item One was found (behind a skip) and moved to the positives
+    \end{itemize}
+  \end{columns}
+  \note{[1:30] Easy negatives (empty sky) teach nothing. These are things that look like cylinders:
+  drums, pictures of cylinders, an extinguisher. They test the guideline rules directly.}
+\end{frame}
+
+% 10 -----------------------------------------------------------------------------------------
+\begin{frame}{The validation script: architecture and checks}
+  \begin{columns}[T]
+    \column{0.44\textwidth}
+    \centering
+    \begin{tikzpicture}[
+        box/.style={rectangle,rounded corners=3pt,draw=navy,fill=soft,align=center,minimum width=40mm,minimum height=9mm,font=\scriptsize},
+        arr/.style={-{Stealth[length=2mm]},thick,navy}]
+      \node[box] (e) {\code{validate\_dataset.py}\\entry point};
+      \node[box,below=6mm of e] (c) {\code{dataset\_qa/cli.py}\\arguments, report, exit code};
+      \node[box,below=6mm of c] (v) {\code{dataset\_qa/validator.py}\\read yaml, scan splits, checks};
+      \node[box,below=6mm of v,fill=accent!15,draw=accent] (r) {\code{Report}\\issues, split stats, class counts};
+      \draw[arr] (e) -- (c); \draw[arr] (c) -- (v); \draw[arr] (v) -- (r);
+    \end{tikzpicture}
+
+    \smallskip
+    {\scriptsize Exit code: 0 ok, 1 errors, 2 bad \code{dataset.yaml}.\\Options: \code{-{}-json}, \code{-{}-strict}, \code{-{}-min-box-px}.}
+    \column{0.54\textwidth}
+    \footnotesize
+    \textbf{Errors} (the dataset is unusable)
+    \begin{itemize}
+      \item corrupt image; missing label; orphan label
+      \item wrong field count; unknown class id
+      \item coordinates outside [0,1]; width or height $\le 0$; box outside the image
+      \item same image in train and val (leakage); empty split
+    \end{itemize}
+    \textbf{Warnings} (review by hand)
+    \begin{itemize}
+      \item tiny box (under 8\,px); duplicate box (IoU $\ge$ 0.95)
+      \item duplicate image (hash); fewer than 3 negatives
+    \end{itemize}
+    Standalone: only Pillow and PyYAML. One function per check (\code{check\_label}, \code{check\_split}), so each is unit-tested.
+  \end{columns}
+  \note{[2:30] Architecture: the checks live in validator.py and return Issue objects; the CLI only
+  formats them. That separation is why 42 tests are cheap. The leakage check matters for a small set:
+  the same photo in train and val would inflate any metric.}
+\end{frame}
+
+% 11 -----------------------------------------------------------------------------------------
+\begin{frame}[fragile]{Results: the validator on the final dataset}
+  \begin{columns}[T]
+    \column{0.57\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7}{8.6}\selectfont]
+$ python validate_dataset.py dataset/dataset.yaml
+Dataset summary
+  images: 24
+  bounding boxes: 115
+  positive images: 18
+  negative images: 6
+Split breakdown
+  train: 17 images (13 positive, 4 negative), 63 boxes
+  val: 7 images (5 positive, 2 negative), 52 boxes
+Boxes per class
+  gas_cylinder: 115
+Errors: 0
+Warnings: 0
+\end{lstlisting}
+    \column{0.40\textwidth}
+    \begin{itemize}\small
+      \item \textbf{42 pytest tests}, \code{ruff} clean
+      \item CI workflow (Python 3.10 and 3.12) and a Dockerfile
+      \item The validator caught my own mistake: after I removed an image, a label was missing
+        (\code{missing\_label}) until the replacement was labeled
+      \item \code{fetch\_images.py} is tested too: licence filter, retries on HTTP 429, stable file numbers
+    \end{itemize}
+    \medskip
+    \footnotesize\textbf{What ``0 errors'' does not prove:} the boxes are in the right place. That needs a
+    human review, which is the previous steps.
+  \end{columns}
+  \note{[1:30] Show the real output. Be precise about the limit: format checks cannot see a box on an
+  extinguisher. Both layers are needed: guideline and review for meaning, validator for format.}
+\end{frame}
+
+% 12 -----------------------------------------------------------------------------------------
+\begin{frame}{Lessons learned, limits and next steps}
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    \textbf{Lessons}
+    \begin{itemize}\small
+      \item Rules need numbers (30\,\%, 12\,px), or two annotators will disagree.
+      \item An auto-label saves time but invents boxes: extinguishers, hidden rear rows, merged boxes.
+      \item Look-alikes are the real risk, not the easy cases.
+      \item Inspect the data before labeling: 3 of the first 25 images were dropped, replaced or moved.
+      \item Make scripts idempotent: removing one entry once renumbered every file, so numbers are now explicit.
+    \end{itemize}
+    \column{0.49\textwidth}
+    \textbf{Limits (honest)}
+    \begin{itemize}\small
+      \item 18 positive images: a process test, not a training set
+      \item boxes corrected by eye, no pixel-level check, no second annotator
+      \item no model trained, so no mAP: I cannot yet say how the labels perform
+    \end{itemize}
+    \textbf{Next steps}
+    \begin{itemize}\small
+      \item second annotator and an IoU agreement score
+      \item separate extinguisher class
+      \item bunker-like images; train a YOLO baseline
+      \item new checks: class balance, small-object rate, aspect ratios
+    \end{itemize}
+  \end{columns}
+  \medskip
+  \centering\textbf{Questions?}
+  \note{[2:00] End with the limits: a reviewer trusts a candidate who states them. Then open the
+  questions. Likely questions: why 30 percent and 12 pixels, why not label the distant racks,
+  how would this scale to thousands of images, what would a second annotator change.}
+\end{frame}
+
+% backup -------------------------------------------------------------------------------------
+\appendix
+\begin{frame}{Backup: photo credits}
+  \footnotesize
+  All photos from Wikimedia Commons, used under the licence shown. Full list, titles and links:
+  \code{docs/sources.csv}.
+
+  \medskip
+  \input{credits.tex}
+\end{frame}
+
+\end{document}
