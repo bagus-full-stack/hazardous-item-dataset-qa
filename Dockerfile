@@ -6,5 +6,6 @@ COPY dataset_qa ./dataset_qa
 COPY validate_dataset.py ./
 RUN useradd --create-home app
 USER app
+# The dataset is not baked into the image: mount it, e.g. docker run -v "$PWD/dataset:/data:ro" <image>
 ENTRYPOINT ["python", "validate_dataset.py"]
 CMD ["/data/dataset.yaml"]
