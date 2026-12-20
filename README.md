@@ -21,6 +21,9 @@ scrap metal. Distant or heavily hidden cylinders are deliberately not labeled (3
 - `docs/labeling_guideline.md` : annotation rules. `docs/sources.csv` : source, author and licence of each image.
 - `dataset_qa/` : the validator (`validator.py` checks, `cli.py` report and exit codes).
 - `validate_dataset.py` : entry point. `tests/` : pytest suite.
+- `fetch_images.py` + `urls.txt` : image sourcing from Wikimedia Commons. `Dockerfile` : validator image.
+- `presentation/` : slides (`main.pdf`, source `main.tex`, 12 slides + 1 backup with photo credits).
+- `.github/workflows/ci.yml` : ruff, pytest, validator `--strict` on `dataset/`, Docker build and run.
 
 ## Usage
 ```
@@ -31,7 +34,11 @@ python validate_dataset.py dataset/dataset.yaml --strict   # warnings fail too
 ```
 Exit code: 0 ok, 1 errors found, 2 bad `dataset.yaml`.
 
-Docker: `docker build -t dataset-qa . && docker run --rm -v "$PWD/dataset:/data" dataset-qa`
+Docker (the dataset is mounted, not baked into the image):
+```
+docker build -t dataset-qa .
+docker run --rm -v "$PWD/dataset:/data:ro" dataset-qa /data/dataset.yaml --strict
+```
 
 ## Sourcing images
 List hand-picked Wikimedia Commons files in `urls.txt` (see the header comments), then:
